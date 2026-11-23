@@ -1,6 +1,6 @@
 [versions]
-codion = "0.18.94"
-logback = "1.6.7"
+codion = "0.18.95"
+logback = "1.6.8"
 commons = "1.28.0"
 jna = "5.18.1"
 
