@@ -19,6 +19,7 @@
 package is.codion.sdkboy.ui;
 
 import is.codion.common.model.worker.ProgressWorker;
+import is.codion.common.model.worker.ProgressWorker.Progress;
 import is.codion.common.model.worker.ProgressWorker.ProgressReporter;
 import is.codion.common.model.worker.ProgressWorker.ProgressTaskHandler;
 import is.codion.common.reactive.event.Event;
@@ -46,7 +47,6 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JTextField;
-import java.util.List;
 
 import static is.codion.common.reactive.state.State.and;
 import static is.codion.sdkboy.ui.CandidatePanel.createFilterField;
@@ -300,7 +300,6 @@ final class VersionPanel extends JPanel {
 	}
 
 	private void onDownloading(boolean downloading) {
-		installProgress.setIndeterminate(!downloading);
 		if (downloading) {
 			cancelDownload.requestFocusInWindow();
 		}
@@ -360,15 +359,15 @@ final class VersionPanel extends JPanel {
 		}
 	}
 
-	private final class InstallTask implements ProgressTaskHandler<String> {
+	private final class InstallTask implements ProgressTaskHandler<Void> {
 
 		private final State active = State.state();
 		private final State downloading = State.state();
 		private final Event cancel = Event.event();
 
 		@Override
-		public void execute(ProgressReporter<String> progress) {
-			version.install(progress, downloading, cancel.sensor());
+		public void execute(ProgressReporter<Void> progress) {
+			version.install(progress, cancel.sensor());
 		}
 
 		@Override
@@ -382,13 +381,17 @@ final class VersionPanel extends JPanel {
 		}
 
 		@Override
-		public void onProgress(int progress) {
-			installProgress.setValue(progress);
-		}
-
-		@Override
-		public void onPublish(List<String> status) {
-			installProgress.setString(status.getFirst() + " " + versionName());
+		public void onProgress(Progress progress) {
+			// the download the only stage counted, and the only one to cancel
+			installProgress.setIndeterminate(progress.indeterminate());
+			if (!progress.indeterminate()) {
+				installProgress.setMaximum(progress.maximum());
+			}
+			installProgress.setValue(progress.value());
+			progress.message()
+							.map(message -> message + " " + versionName())
+							.ifPresent(installProgress::setString);
+			downloading.set(!progress.indeterminate());
 		}
 
 		@Override

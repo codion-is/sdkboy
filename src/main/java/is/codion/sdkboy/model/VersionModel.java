@@ -52,8 +52,6 @@ import static is.codion.common.model.filter.SortOrder.DESCENDING;
 // tag::version_model[]
 public final class VersionModel {
 
-	private static final int DONE = 100;
-
 	private final SdkManApi sdkMan;
 	private final Observable<CandidateRow> selectedCandidate;
 	private final SwingFilterTableModel<VersionRow, VersionColumn> tableModel =
@@ -123,17 +121,15 @@ public final class VersionModel {
 		tableModel.items().refresh();
 	}
 
-	public void install(ProgressReporter<String> progress, State downloading, Sensor cancel) {
+	public void install(ProgressReporter<Void> progress, Sensor cancel) {
 		VersionRow selected = selected();
-		if (selected.version.available()) {
-			progress.report(DONE);
+		if (!selected.version.available()) {
+			download(selected, progress, cancel);
 		}
-		else {
-			download(selected, progress, downloading, cancel);
-		}
-		progress.publish("Installing");
+		progress.maximum(0);
+		progress.message("Installing");
 		sdkMan.install(selected.candidate.id(), selected.version.identifier());
-		progress.publish("Done");
+		progress.message("Done");
 	}
 
 	public void uninstall() {
@@ -151,10 +147,9 @@ public final class VersionModel {
 		}
 	}
 
-	private void download(VersionRow versionRow, ProgressReporter<String> progress,
-	                      State downloading, Sensor cancel) {
+	private void download(VersionRow versionRow, ProgressReporter<Void> progress, Sensor cancel) {
 		DownloadTask task = sdkMan.download(versionRow.candidate.id(), versionRow.version.identifier());
-		task.setProgressInformation(new DownloadProgress(progress, downloading));
+		task.setProgressInformation(new DownloadProgress(progress));
 		Runnable cancelTask = task::cancel;
 		cancel.addListener(cancelTask);
 		try {
@@ -356,23 +351,25 @@ public final class VersionModel {
 
 	private static final class DownloadProgress implements ProgressInformation {
 
-		private final ProgressReporter<String> progress;
-		private final State downloading;
+		private final ProgressReporter<Void> progress;
 
-		private DownloadProgress(ProgressReporter<String> progress, State downloading) {
+		private boolean downloading = false;
+
+		private DownloadProgress(ProgressReporter<Void> progress) {
 			this.progress = progress;
-			this.downloading = downloading;
 		}
 
 		@Override
 		public void publishProgress(int value) {
-			downloading.set(value >= 1 && value < 100);
-			if (downloading.is()) {
-				progress.publish("Downloading");
-				progress.report(value);
+			// Downloading in percent, from 1 to 99, extracting from there, a stage of no known length
+			boolean downloading = value >= 1 && value < 100;
+			if (downloading != this.downloading) {
+				this.downloading = downloading;
+				progress.maximum(downloading ? 100 : 0);
+				progress.message(downloading ? "Downloading" : "Extracting");
 			}
-			else {
-				progress.publish("Extracting");
+			if (downloading) {
+				progress.report(value);
 			}
 		}
 
